@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Change-Tête – face swap en direct</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: atelier de régie vidéo, direct, précis
+   IDEA: une console de studio – l'écran en grand, les réglages en tranche à droite
+   PICTURE: le flux webcam transformé, plein cadre
+   COLOUR and TYPE: noir régie, ink crème, accent corail "REC"; Syne + Inter
+   LAYOUT: scène 1fr + panneau 340px, empilé sous 900px */
+:root{--bg:#0e0e10;--panel:#17171a;--line:#2a2a2f;--ink:#f3f0ea;--mute:#9b9892;--acc:#ff5b3a;--ok:#5fd39a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:16px max(3vw,16px);border-bottom:1px solid var(--line)}
+h1{font:800 26px/1 Syne,sans-serif;margin:0;letter-spacing:-.01em}
+h1 span{color:var(--acc)}
+.pill{margin-left:auto;display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;font-size:13px;color:var(--mute);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.dot.live{background:var(--ok)}.dot.rec{background:var(--acc);animation:b 1s infinite}
+@keyframes b{50%{opacity:.3}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 60px)}
+.stage{padding:clamp(14px,2vw,28px);display:flex;flex-direction:column;gap:14px}
+.screen{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center;border:1px solid var(--line)}
+.screen canvas{width:100%;height:100%;object-fit:contain;display:block}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+.empty b{display:block;font:700 22px/1.2 Syne,sans-serif;color:var(--ink);margin-bottom:6px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stat{color:var(--mute);font-size:13px;margin-left:auto}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:22px;overflow:auto}
+h2{font:700 15px/1.2 Syne,sans-serif;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+h2 i{font-style:normal;color:var(--acc)}
+.drop{display:flex;gap:12px;align-items:center;border:1.5px dashed var(--line);border-radius:12px;padding:12px;cursor:pointer;transition:border-color .2s}
+.drop.over,.drop:hover{border-color:var(--acc)}
+.thumb{width:72px;height:72px;border-radius:10px;background:#222;flex:none;overflow:hidden;display:grid;place-items:center;color:var(--mute);font-size:28px}
+.thumb canvas{width:100%;height:100%}
+.drop small,.hint{color:var(--mute);display:block;font-size:13px}
+button,select,.btn{font:600 14px Inter,sans-serif;color:var(--ink);background:#26262b;border:1px solid #34343a;border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{background:#303036}
+button:focus-visible,select:focus-visible,input:focus-visible,.seg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);border-color:var(--acc);color:#1a0904}
+button.main:hover{filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}
+select{width:100%;font-size:16px;font-weight:500}
+label.sl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px;margin-bottom:10px}
+label.sl output{color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;accent-color:var(--acc);width:100%;height:28px}
+label.ck{display:flex;gap:10px;align-items:center;min-height:36px;font-size:14px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--acc);width:18px;height:18px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid #34343a;border-radius:10px;overflow:hidden;margin:6px 0 4px}
+.seg label{cursor:pointer}
+.seg input{position:absolute;opacity:0}
+.seg span{display:grid;place-items:center;min-height:44px;font-weight:600;font-size:14px;background:#26262b;padding:0 8px;text-align:center}
+.seg input:checked+span{background:var(--acc);color:#1a0904}
+.sub{font-size:14px;margin-top:8px}
+.note{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:16px}
+.err{color:#ff8f78;font-size:13px;min-height:1em}
+.warn{color:#ffc56b}
+a.dl{color:var(--acc);font-size:14px}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){h1{font-size:21px}.pill span.t{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Change<span>‑</span>Tête</h1>
+  <div class="pill"><i class="dot" id="dot"></i><span class="t" id="state">Chargement du modèle IA…</span></div>
+</header>
+<main>
+  <section class="stage">
+    <div class="screen" id="screen">
+      <canvas id="out"></canvas>
+      <div class="empty" id="empty"><div><b>Choisis un visage, puis lance la caméra</b>Glisse une photo à droite, clique sur « Démarrer la webcam ».</div></div>
+    </div>
+    <div class="bar">
+      <button id="hold" title="Maintenir pour voir l'image d'origine (ou barre d'espace)">Maintenir : avant</button>
+      <button id="snap">📷 Photo</button>
+      <button id="rec">● Enregistrer</button>
+      <span id="dlzone"></span>
+      <span class="stat" id="stat"></span>
+    </div>
+  </section>
+
+  <aside>
+    <div>
+      <h2><i>1</i> Visage à appliquer</h2>
+      <label class="drop" id="drop">
+        <div class="thumb" id="thumb">☺</div>
+        <div><strong>Choisir une photo</strong><small>JPG/PNG, visage de face, bien éclairé. Ou glisse-la ici.</small></div>
+        <input type="file" id="srcFile" accept="image/*" hidden>
+      </label>
+      <div class="row" style="margin-top:8px"><button id="grab" disabled>Prendre le visage de la caméra</button></div>
+      <div class="err" id="srcErr"></div>
+    </div>
+
+    <div>
+      <h2><i>2</i> Source vidéo</h2>
+      <div class="row"><button class="main" id="camBtn" disabled>Démarrer la webcam</button></div>
+      <div style="margin-top:8px"><select id="camSel" aria-label="Caméra"><option value="">Caméra par défaut</option></select></div>
+      <div class="row" style="margin-top:8px">
+        <label class="btn" style="display:flex;align-items:center;justify-content:center">Ou une vidéo…<input type="file" id="vidFile" accept="video/*" hidden></label>
+      </div>
+      <div class="err" id="camErr"></div>
+    </div>
+
+    <div>
+      <h2><i>3</i> Réglages</h2>
+      <label class="sl">Opacité du visage<output id="o_op"></output><input type="range" id="op" min="0" max="100" value="100"></label>
+      <label class="sl">Adapter la couleur de peau<output id="o_col"></output><input type="range" id="col" min="0" max="100" value="80"></label>
+      <label class="sl">Raccord de lumière (ombres)<output id="o_li"></output><input type="range" id="li" min="0" max="100" value="60"></label>
+      <label class="sl">Fondu des bords<output id="o_fe"></output><input type="range" id="fe" min="0" max="100" value="50"></label>
+      <label class="sl">Stabilisation<output id="o_sm"></output><input type="range" id="sm" min="0" max="100" value="50"></label>
+
+      <div class="sub">Yeux et bouche</div>
+      <div class="seg" role="radiogroup" aria-label="Yeux et bouche">
+        <label><input type="radio" name="eyes" value="0" checked><span>Les miens</span></label>
+        <label><input type="radio" name="eyes" value="1"><span>Ceux de la photo</span></label>
+      </div>
+      <span class="hint" id="eyesHint">Tes vrais yeux et ta vraie bouche restent visibles : clignements et paroles naturels.</span>
+
+      <label class="ck" style="margin-top:8px"><input type="checkbox" id="mir" checked> Effet miroir</label>
+      <label class="ck"><input type="checkbox" id="multi"> Remplacer tous les visages</label>
+      <label class="ck"><input type="checkbox" id="mesh"> Afficher le maillage</label>
+      <label class="ck"><input type="checkbox" id="tag" checked> Mention « Visage modifié par IA »</label>
+    </div>
+
+    <p class="note">Utilise uniquement le visage de personnes qui sont d'accord. Ne t'en sers pas pour te faire passer pour quelqu'un, tromper ou nuire. Tout tourne dans ton navigateur : aucune image n'est envoyée.</p>
+  </aside>
+</main>
+
+<script type="module">
+import {FaceLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+{
+const $ = id => document.getElementById(id);
+const out = $('out'), octx = out.getContext('2d');
+const video = document.createElement('video'); video.muted = true; video.playsInline = true;
+
+/* ---------- topologie du visage ---------- */
+const N = 468, NV = N + 3;                       // + 3 centres (œil D, œil G, bouche)
+const RE = [33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7];
+const LE = [263,466,388,387,386,385,384,398,362,382,381,380,374,373,390,249];
+const ML = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
+const HOLES = [RE, LE, ML];
+const OVAL = new Set(FaceLandmarker.FACE_LANDMARKS_FACE_OVAL.map(c => c.start));
+const EDGES = FaceLandmarker.FACE_LANDMARKS_TESSELATION;
+const SKIN = []; { const ex = new Set([...OVAL, ...RE, ...LE, ...ML]); for (let i=0;i<N;i++) if (!ex.has(i)) SKIN.push(i); }
+function buildTris(conns){
+  const adj = new Map(), add=(a,b)=>{ if(!adj.has(a)) adj.set(a,new Set()); adj.get(a).add(b); };
+  for (const c of conns){ add(c.start,c.end); add(c.end,c.start); }
+  const t=[];
+  for (const [a,na] of adj) for (const b of na) if (b>a) for (const c of na) if (c>b && adj.get(b).has(c)) t.push(a,b,c);
+  return t;
+}
+const BASE = buildTris(EDGES);
+const FANS = []; HOLES.forEach((h,k) => h.forEach((v,i) => FANS.push(N+k, v, h[(i+1)%h.length])));
+let TRIS = new Uint16Array([...BASE, ...FANS]);  // réorienté quand la photo est chargée
+
+/* ---------- WebGL ---------- */
+const glc = document.createElement('canvas');
+const gl = glc.getContext('webgl', {premultipliedAlpha:false, depth:true, antialias:true});
+const ATTR = {aP:0, aPos:0, aUv:1, aL:2, aA:3};
+function prog(vs, fs){
+  const p = gl.createProgram();
+  for (const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+    const sh = gl.createShader(t); gl.shaderSource(sh,s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p,sh);
+  }
+  for (const k in ATTR) gl.bindAttribLocation(p, ATTR[k], k);
+  gl.linkProgram(p);
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i=0;i<n;i++){ const nm = gl.getActiveUniform(p,i).name; u[nm] = gl.getUniformLocation(p,nm); }
+  return {p, u};
+}
+const VS_FACE = `attribute vec3 aPos;attribute vec2 aUv;attribute float aL;attribute float aA;
+varying vec2 vUv;varying float vL;varying float vA;
+void main(){gl_Position=vec4(aPos.x*2.-1.,1.-aPos.y*2.,clamp(aPos.z*4.,-.99,.99),1.);vUv=aUv;vL=aL;vA=aA;}`;
+const VS_QUAD = `attribute vec2 aP;varying vec2 v;void main(){v=aP*.5+.5;gl_Position=vec4(aP,0.,1.);}`;
+const P = {
+  bg: prog(`attribute vec2 aP;uniform float uMir;varying vec2 v;
+void main(){v=vec2(aP.x*.5+.5,.5-aP.y*.5);if(uMir>.5)v.x=1.-v.x;gl_Position=vec4(aP,0.,1.);}`,
+  `precision mediump float;uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=texture2D(t,v);}`),
+  face: prog(VS_FACE, `precision mediump float;uniform sampler2D t;uniform vec3 sM,sS,tM,tS;uniform float uCol,uLight;
+varying vec2 vUv;varying float vL;varying float vA;
+void main(){vec3 c=texture2D(t,vUv).rgb;
+vec3 ct=(c-sM)*clamp(tS/max(sS,vec3(.01)),.5,2.)+tM;
+c=mix(c,ct,uCol);c*=mix(1.,vL,uLight);
+gl_FragColor=vec4(clamp(c,0.,1.),1.);}`),
+  mask: prog(VS_FACE, `precision mediump float;varying vec2 vUv;varying float vL;varying float vA;
+void main(){gl_FragColor=vec4(1.,vA,0.,1.);}`),
+  blur: prog(VS_QUAD, `precision mediump float;uniform sampler2D t;uniform vec2 d;varying vec2 v;
+void main(){vec4 s=texture2D(t,v)*.227;
+s+=(texture2D(t,v+d)+texture2D(t,v-d))*.1946;s+=(texture2D(t,v+2.*d)+texture2D(t,v-2.*d))*.1216;
+s+=(texture2D(t,v+3.*d)+texture2D(t,v-3.*d))*.054;s+=(texture2D(t,v+4.*d)+texture2D(t,v-4.*d))*.0162;gl_FragColor=s;}`),
+  comp: prog(VS_QUAD, `precision mediump float;uniform sampler2D f;uniform sampler2D m;uniform float uMir,uOp;varying vec2 v;
+void main(){vec2 q=v;if(uMir>.5)q.x=1.-q.x;vec4 c=texture2D(f,q);vec4 k=texture2D(m,q);
+float a=smoothstep(.5,1.,k.r)*clamp(k.g/max(k.r,.001),0.,1.)*c.a*uOp;gl_FragColor=vec4(c.rgb,a);}`)
+};
+const buf = (data, target=gl.ARRAY_BUFFER, usage=gl.STATIC_DRAW) => { const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,usage); return b; };
+const quad = buf(new Float32Array([-1,-1,1,-1,-1,1,1,1]));
+const idxB = buf(TRIS, gl.ELEMENT_ARRAY_BUFFER);
+const posB = buf(new Float32Array(NV*3), gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+const uvB = buf(new Float32Array(NV*2));
+const lB = buf(new Float32Array(NV), gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+const aB = buf(new Float32Array(NV), gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+function tex(w, h){
+  const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+  for (const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+  if (w) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  return t;
+}
+const vidTex = tex(), srcTex = tex();
+function fbo(w, h, depth){
+  const t = tex(w,h), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  if (depth){ const r=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER,r); gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,r); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {f, t, w, h};
+}
+let FB = null; // {F, M0, M1, M2}
+function attrib(loc, b, size){ gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0); }
+function quadDraw(){ for (const l of [1,2,3]) gl.disableVertexAttribArray(l); attrib(0, quad, 2); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); }
+
+/* ---------- échantillonnage couleur / lumière ---------- */
+const sc = document.createElement('canvas'), sctx = sc.getContext('2d', {willReadFrequently:true});
+const bc = document.createElement('canvas'), bctx = bc.getContext('2d', {willReadFrequently:true});
+function sample(el, w, h){
+  const SW = 160, SH = Math.max(1, Math.round(SW*h/w)), BW = 80, BH = Math.max(1, Math.round(BW*h/w));
+  if (sc.width!==SW || sc.height!==SH){ sc.width=SW; sc.height=SH; }
+  if (bc.width!==BW || bc.height!==BH){ bc.width=BW; bc.height=BH; }
+  sctx.drawImage(el,0,0,SW,SH);
+  bctx.filter = 'blur(3px)'; bctx.drawImage(el,0,0,BW,BH); bctx.filter = 'none';
+  return { a: sctx.getImageData(0,0,SW,SH).data, SW, SH, b: bctx.getImageData(0,0,BW,BH).data, BW, BH };
+}
+const at = (W,H,x,y) => (Math.min(H-1,Math.max(0,y*H|0))*W + Math.min(W-1,Math.max(0,x*W|0)))*4;
+function stats(S, p){ // p: Float32Array xyz
+  const m=[0,0,0], q=[0,0,0];
+  for (const i of SKIN){ const k=at(S.SW,S.SH,p[3*i],p[3*i+1]); for (let c=0;c<3;c++){ const v=S.a[k+c]/255; m[c]+=v; q[c]+=v*v; } }
+  const n = SKIN.length;
+  return { mean: m.map(v=>v/n), std: q.map((v,c)=>Math.sqrt(Math.max(1e-5, v/n-(m[c]/n)**2))) };
+}
+function lumAt(S,x,y){ const k=at(S.BW,S.BH,x,y); return .299*S.b[k]+.587*S.b[k+1]+.114*S.b[k+2]+2; }
+function lightProfile(S, p, outArr){
+  let s=0; for (const i of SKIN) s+=lumAt(S,p[3*i],p[3*i+1]); const mean = s/SKIN.length;
+  for (let i=0;i<N;i++) outArr[i] = lumAt(S,p[3*i],p[3*i+1]) / mean;
+  return outArr;
+}
+
+/* ---------- géométrie : centres des trous, orientation, visibilité ---------- */
+function withCenters(p){ // p: N*3 → NV*3
+  const o = new Float32Array(NV*3); o.set(p.subarray(0,N*3));
+  HOLES.forEach((h,k) => { let x=0,y=0,z=0; for (const v of h){ x+=p[3*v]; y+=p[3*v+1]; z+=p[3*v+2]; } o.set([x/h.length,y/h.length,z/h.length],3*(N+k)); });
+  return o;
+}
+function orient(p, w, h){ // fait pointer toutes les normales vers l'extérieur du visage
+  let cx=0,cy=0,cz=0,mn=1,mx=0; for (let i=0;i<N;i++){ cx+=p[3*i]*w; cy+=p[3*i+1]*h; cz+=p[3*i+2]*w; mn=Math.min(mn,p[3*i]); mx=Math.max(mx,p[3*i]); }
+  cx/=N; cy/=N; cz = cz/N + (mx-mn)*w*0.7;
+  const t = [...BASE, ...FANS];
+  for (let k=0;k<t.length;k+=3){
+    const [a,b,c] = [t[k],t[k+1],t[k+2]], P3 = i => [p[3*i]*w, p[3*i+1]*h, p[3*i+2]*w];
+    const A=P3(a),B=P3(b),C=P3(c), e1=[B[0]-A[0],B[1]-A[1],B[2]-A[2]], e2=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
+    const n=[e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]];
+    const o=[(A[0]+B[0]+C[0])/3-cx,(A[1]+B[1]+C[1])/3-cy,(A[2]+B[2]+C[2])/3-cz];
+    if (n[0]*o[0]+n[1]*o[1]+n[2]*o[2] < 0){ t[k+1]=c; t[k+2]=b; }
+  }
+  TRIS = new Uint16Array(t);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idxB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,TRIS,gl.STATIC_DRAW);
+}
+const nrm = new Float32Array(NV*3);
+function visibility(p, W, H, outArr){ // 1 = face caméra, 0 = de profil / caché
+  nrm.fill(0);
+  for (let k=0;k<TRIS.length;k+=3){
+    const a=TRIS[k]*3,b=TRIS[k+1]*3,c=TRIS[k+2]*3;
+    const e1x=(p[b]-p[a])*W,e1y=(p[b+1]-p[a+1])*H,e1z=(p[b+2]-p[a+2])*W, e2x=(p[c]-p[a])*W,e2y=(p[c+1]-p[a+1])*H,e2z=(p[c+2]-p[a+2])*W;
+    const nx=e1y*e2z-e1z*e2y, ny=e1z*e2x-e1x*e2z, nz=e1x*e2y-e1y*e2x;
+    for (const v of [a,b,c]){ nrm[v]+=nx; nrm[v+1]+=ny; nrm[v+2]+=nz; }
+  }
+  for (let i=0;i<NV;i++){
+    const x=nrm[3*i],y=nrm[3*i+1],z=nrm[3*i+2], f=-z/(Math.hypot(x,y,z)||1);
+    const s=Math.min(1,Math.max(0,(f+0.05)/0.4)); outArr[i]=s*s*(3-2*s);
+  }
+  return outArr;
+}
+
+/* ---------- stabilisation (filtre One Euro) ---------- */
+let filt = [];
+const alphaOf = (cut, dt) => 1/(1 + 1/(2*Math.PI*cut*dt));
+function smooth(fi, lm, t){
+  const raw = new Float32Array(N*3); for (let i=0;i<N;i++){ raw[3*i]=lm[i].x; raw[3*i+1]=lm[i].y; raw[3*i+2]=lm[i].z; }
+  const f = filt[fi];
+  if (!f){ filt[fi] = {x:raw, dx:new Float32Array(N*3), t}; return raw; }
+  const dt = Math.min(0.2, Math.max(1/120, (t-f.t)/1000)); f.t = t;
+  const s = $('sm').value/100, minC = 6*(1-s)+0.4, beta = 25, aD = alphaOf(1, dt);
+  for (let k=0;k<N*3;k++){
+    const d = (raw[k]-f.x[k])/dt; f.dx[k] += aD*(d-f.dx[k]);
+    f.x[k] += alphaOf(minC + beta*Math.abs(f.dx[k]), dt)*(raw[k]-f.x[k]);
+  }
+  return f.x;
+}
+
+/* ---------- modèle ---------- */
+let imgLM, vidLM, stream = null, running = false, lastT = -1, faces = [];
+let src = null, showOrig = false, recorder = null, chunks = [];
+const setState = (t, cls='') => { $('state').textContent = t; $('dot').className = 'dot ' + cls; };
+async function initModel(){
+  const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const make = async (mode, delegate) => FaceLandmarker.createFromOptions(fs, {
+    baseOptions:{ modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", delegate },
+    runningMode: mode, numFaces: mode==='VIDEO' ? 4 : 3 });
+  try { imgLM = await make('IMAGE','GPU'); vidLM = await make('VIDEO','GPU'); }
+  catch { imgLM = await make('IMAGE','CPU'); vidLM = await make('VIDEO','CPU'); }
+  $('camBtn').disabled = false; setState('Prêt');
+  if (!navigator.mediaDevices?.getUserMedia) $('camErr').textContent = "Webcam indisponible ici : ouvre la page en https dans Chrome ou Edge.";
+}
+initModel().catch(e => { setState('Erreur de chargement'); $('camErr').textContent = "Impossible de charger le modèle (connexion Internet nécessaire). " + e.message; });
+
+/* ---------- visage source ---------- */
+const sCanvas = document.createElement('canvas');
+async function setSource(el){
+  $('srcErr').textContent = ''; $('srcErr').className = 'err';
+  if (!imgLM){ $('srcErr').textContent = 'Le modèle charge encore, réessaie dans un instant.'; return; }
+  const w0 = el.naturalWidth || el.videoWidth, h0 = el.naturalHeight || el.videoHeight;
+  const s = Math.min(1, 1024/Math.max(w0,h0)), w = Math.round(w0*s), h = Math.round(h0*s);
+  sCanvas.width = w; sCanvas.height = h; sCanvas.getContext('2d').drawImage(el,0,0,w,h);
+  const r = imgLM.detect(sCanvas);
+  if (!r.faceLandmarks.length){ $('srcErr').textContent = "Aucun visage trouvé sur cette image. Essaie une photo de face, bien éclairée."; return; }
+  const box = lm => { let a=1,b=0,c=1,d=0; for(const p of lm){a=Math.min(a,p.x);b=Math.max(b,p.x);c=Math.min(c,p.y);d=Math.max(d,p.y);} return {a,b,c,d,s:(b-a)*(d-c)}; };
+  const lm = r.faceLandmarks.reduce((x,y)=> box(y).s>box(x).s ? y : x);
+  const p = new Float32Array(N*3); for (let i=0;i<N;i++){ p[3*i]=lm[i].x; p[3*i+1]=lm[i].y; p[3*i+2]=lm[i].z; }
+  const pc = withCenters(p);
+  const uv = new Float32Array(NV*2); for (let i=0;i<NV;i++){ uv[2*i]=pc[3*i]; uv[2*i+1]=pc[3*i+1]; }
+  gl.bindBuffer(gl.ARRAY_BUFFER,uvB); gl.bufferData(gl.ARRAY_BUFFER,uv,gl.STATIC_DRAW);
+  gl.bindTexture(gl.TEXTURE_2D,srcTex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sCanvas);
+  orient(p, w, h);
+  const S = sample(sCanvas, w, h);
+  src = { st: stats(S, p), light: lightProfile(S, p, new Float32Array(N)) };
+  // photo trop de profil ?
+  const yaw = (lm[1].x - (lm[33].x+lm[263].x)/2) / Math.max(.01, Math.abs(lm[263].x-lm[33].x));
+  if (Math.abs(yaw) > 0.15){ $('srcErr').className = 'err warn'; $('srcErr').textContent = "Visage un peu tourné sur cette photo : le rendu sera meilleur avec une photo bien de face."; }
+  const bb = box(lm), th = document.createElement('canvas'); th.width = th.height = 144;
+  const side=Math.max((bb.b-bb.a)*w,(bb.d-bb.c)*h)*1.25, cx=(bb.a+bb.b)/2*w, cy=(bb.c+bb.d)/2*h;
+  th.getContext('2d').drawImage(sCanvas,cx-side/2,cy-side/2,side,side,0,0,144,144);
+  $('thumb').replaceChildren(th); updateEmpty();
+}
+function loadImageFile(f){
+  if (!f || !f.type.startsWith('image/')) return;
+  const img = new Image(); img.onload = () => { setSource(img); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f);
+}
+$('srcFile').onchange = e => loadImageFile(e.target.files[0]);
+const drop = $('drop');
+for (const el of [drop, $('screen')]){
+  el.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  el.addEventListener('dragleave', () => drop.classList.remove('over'));
+  el.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); loadImageFile(e.dataTransfer.files[0]); });
+}
+$('grab').onclick = () => { if (video.videoWidth) setSource(video); };
+
+/* ---------- vidéo ---------- */
+async function listCams(){
+  try{
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    const cur = $('camSel').value, esc = s => s.replace(/[<>&"]/g,'');
+    $('camSel').innerHTML = devs.map((d,i)=>`<option value="${esc(d.deviceId)}">${esc(d.label||('Caméra '+(i+1)))}</option>`).join('');
+    if (cur) $('camSel').value = cur;
+  }catch{}
+}
+function stopStream(){ if (stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }
+async function startCam(){
+  $('camErr').textContent = '';
+  try{
+    stopStream();
+    const id = $('camSel').value, size = {width:{ideal:1280}, height:{ideal:720}};
+    stream = await navigator.mediaDevices.getUserMedia({ video: id ? {deviceId:{exact:id}, ...size} : size, audio:false });
+    video.srcObject = stream; video.removeAttribute('src'); await video.play();
+    $('mir').checked = true; await listCams(); go();
+    $('camBtn').textContent = 'Arrêter la webcam';
+  }catch(e){ $('camErr').textContent = "Accès à la webcam refusé ou impossible (" + e.name + "). Autorise la caméra dans le navigateur."; }
+}
+$('camBtn').onclick = () => { if (stream){ stopStream(); running=false; video.pause(); $('camBtn').textContent='Démarrer la webcam'; setState('En pause'); updateEmpty(); } else startCam(); };
+$('camSel').onchange = () => { if (stream) startCam(); };
+$('vidFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  stopStream(); $('camBtn').textContent='Démarrer la webcam';
+  video.srcObject = null; video.src = URL.createObjectURL(f); video.loop = true;
+  await video.play(); $('mir').checked = false; go();
+};
+function go(){ $('grab').disabled = false; filt = []; if (!running){ running = true; requestAnimationFrame(loop); } setState('En direct','live'); updateEmpty(); }
+function updateEmpty(){ $('empty').style.display = running ? 'none' : 'grid'; }
+
+/* ---------- boucle ---------- */
+let fpsT = performance.now(), fpsN = 0;
+function loop(){
+  if (!running) return;
+  requestAnimationFrame(loop);
+  if (!video.videoWidth || video.readyState < 2) return;
+  if (video.currentTime !== lastT){
+    lastT = video.currentTime;
+    const now = performance.now(), r = vidLM.detectForVideo(video, now), raw = r.faceLandmarks || [];
+    if (raw.length !== faces.length) filt = [];
+    faces = raw.map((lm,fi) => smooth(fi, lm, now));
+  }
+  render();
+  fpsN++; const now = performance.now();
+  if (now - fpsT > 1000){ $('stat').textContent = `${fpsN} img/s · ${faces.length} visage${faces.length>1?'s':''}`; fpsN=0; fpsT=now; }
+}
+
+let SC = null, frameNo = 0;
+const lightArr = new Float32Array(NV), visArr = new Float32Array(NV), tProf = new Float32Array(N);
+function render(){
+  const W = video.videoWidth, H = video.videoHeight, mir = $('mir').checked ? 1 : 0;
+  if (glc.width !== W || glc.height !== H || !FB){
+    glc.width = out.width = W; glc.height = out.height = H; $('screen').style.aspectRatio = W+'/'+H;
+    const w4 = Math.max(1, W>>2), h4 = Math.max(1, H>>2);
+    FB = { F: fbo(W,H,true), M0: fbo(w4,h4,true), M1: fbo(w4,h4,false), M2: fbo(w4,h4,false) };
+  }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,vidTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);
+
+  const list = $('multi').checked ? faces : faces.slice(0,1);
+  const doSwap = src && !showOrig && list.length;
+  if (doSwap){
+    if (!SC || frameNo++ % 3 === 0) SC = sample(video, W, H);
+    const S = SC, eyes = document.querySelector('input[name=eyes]:checked').value === '1';
+    const count = eyes ? TRIS.length : TRIS.length - FANS.length;  // les « fans » sont à la fin
+    for (const fb of [FB.F, FB.M0]){ gl.bindFramebuffer(gl.FRAMEBUFFER,fb.f); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); }
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idxB);
+    let faceW = 0;
+    for (const p of list){
+      const pc = withCenters(p), st = stats(S, p);
+      lightProfile(S, p, tProf);
+      for (let i=0;i<N;i++) lightArr[i] = Math.min(1.6, Math.max(.6, tProf[i]/Math.max(.2, src.light[i])));
+      lightArr[N]=lightArr[N+1]=lightArr[N+2]=1;
+      visibility(pc, W, H, visArr);
+      let mn=1,mx=0; for (let i=0;i<N;i++){ mn=Math.min(mn,p[3*i]); mx=Math.max(mx,p[3*i]); } faceW = Math.max(faceW,(mx-mn)*W);
+      gl.bindBuffer(gl.ARRAY_BUFFER,posB); gl.bufferData(gl.ARRAY_BUFFER,pc,gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER,lB); gl.bufferData(gl.ARRAY_BUFFER,lightArr,gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER,aB); gl.bufferData(gl.ARRAY_BUFFER,visArr,gl.DYNAMIC_DRAW);
+      attrib(0,posB,3); attrib(1,uvB,2); attrib(2,lB,1); attrib(3,aB,1);
+      // couleur du visage
+      gl.bindFramebuffer(gl.FRAMEBUFFER,FB.F.f); gl.viewport(0,0,W,H); gl.clear(gl.DEPTH_BUFFER_BIT);
+      const u = P.face.u; gl.useProgram(P.face.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,srcTex); gl.uniform1i(u.t,0);
+      gl.uniform3fv(u.sM,src.st.mean); gl.uniform3fv(u.sS,src.st.std); gl.uniform3fv(u.tM,st.mean); gl.uniform3fv(u.tS,st.std);
+      gl.uniform1f(u.uCol,$('col').value/100); gl.uniform1f(u.uLight,$('li').value/100);
+      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);
+      // masque (r = présence, g = visibilité)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,FB.M0.f); gl.viewport(0,0,FB.M0.w,FB.M0.h); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(P.mask.p); gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);
+    }
+    // flou du masque → bords doux
+    gl.disable(gl.DEPTH_TEST); gl.useProgram(P.blur.p);
+    const R = Math.max(0.3, $('fe').value/100 * 0.12 * faceW / 4) / 4;
+    for (const [from,to,dx,dy] of [[FB.M0,FB.M1,1,0],[FB.M1,FB.M2,0,1]]){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,to.f); gl.viewport(0,0,to.w,to.h);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,from.t); gl.uniform1i(P.blur.u.t,0);
+      gl.uniform2f(P.blur.u.d, dx*R/to.w, dy*R/to.h); quadDraw();
+    }
+  }
+  // écran : vidéo puis visage par-dessus
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,W,H);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.useProgram(P.bg.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,vidTex);
+  gl.uniform1i(P.bg.u.t,0); gl.uniform1f(P.bg.u.uMir,mir); quadDraw();
+  if (doSwap){
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const u = P.comp.u; gl.useProgram(P.comp.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,FB.F.t); gl.uniform1i(u.f,0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,FB.M2.t); gl.uniform1i(u.m,1);
+    gl.uniform1f(u.uMir,mir); gl.uniform1f(u.uOp,$('op').value/100); quadDraw();
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  // sortie 2D + surcouches
+  octx.drawImage(glc,0,0);
+  if ($('mesh').checked){
+    octx.strokeStyle = 'rgba(255,91,58,.55)'; octx.lineWidth = Math.max(1, W/1000); octx.beginPath();
+    const X = x => (mir ? 1-x : x)*W;
+    for (const p of faces) for (const e of EDGES){ octx.moveTo(X(p[3*e.start]), p[3*e.start+1]*H); octx.lineTo(X(p[3*e.end]), p[3*e.end+1]*H); }
+    octx.stroke();
+  }
+  if ($('tag').checked && src && !showOrig){
+    const fs = Math.round(H/32), pad = fs*.6, txt = 'Visage modifié par IA';
+    octx.font = `600 ${fs}px Inter, sans-serif`; const tw = octx.measureText(txt).width;
+    octx.fillStyle = 'rgba(0,0,0,.55)'; octx.beginPath(); octx.roundRect(pad, H-pad-fs*1.8, tw+fs*1.2, fs*1.8, fs*.5); octx.fill();
+    octx.fillStyle = '#fff'; octx.fillText(txt, pad+fs*.6, H-pad-fs*.55);
+  }
+}
+
+/* ---------- réglages (mémorisés) ---------- */
+const KEYS = ['op','col','li','fe','sm','mir','multi','mesh','tag'];
+let saved = {}; try { saved = JSON.parse(localStorage.getItem('changeTete') || '{}'); } catch {}
+const save = () => { try {
+  const o = {}; for (const k of KEYS) o[k] = $(k).type==='checkbox' ? $(k).checked : $(k).value;
+  o.eyes = document.querySelector('input[name=eyes]:checked').value; localStorage.setItem('changeTete', JSON.stringify(o));
+} catch {} };
+for (const k of KEYS){
+  if (k in saved){ if ($(k).type==='checkbox') $(k).checked = saved[k]; else $(k).value = saved[k]; }
+  $(k).addEventListener('input', () => { if ($('o_'+k)) $('o_'+k).textContent = $(k).value + ' %'; save(); });
+  if ($('o_'+k)) $('o_'+k).textContent = $(k).value + ' %';
+}
+const HINT = ['Tes vrais yeux et ta vraie bouche restent visibles : clignements et paroles naturels.',
+  'Yeux et bouche de la photo : plus ressemblant, mais ils ne clignent pas et la bouche s’étire quand tu parles.'];
+for (const r of document.querySelectorAll('input[name=eyes]')){
+  if (saved.eyes === r.value) r.checked = true;
+  r.addEventListener('change', () => { $('eyesHint').textContent = HINT[+r.value]; save(); });
+}
+$('eyesHint').textContent = HINT[+document.querySelector('input[name=eyes]:checked').value];
+
+const hold = v => () => { showOrig = v; };
+$('hold').addEventListener('pointerdown', hold(true));
+for (const ev of ['pointerup','pointerleave','pointercancel']) $('hold').addEventListener(ev, hold(false));
+addEventListener('keydown', e => { if (e.code==='Space' && !/INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)){ e.preventDefault(); showOrig = true; } });
+addEventListener('keyup', e => { if (e.code==='Space') showOrig = false; });
+
+/* ---------- capture ---------- */
+function offer(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.className='dl';
+  a.textContent = 'Télécharger ' + name; $('dlzone').replaceChildren(a); a.click();
+}
+const stamp = () => new Date().toLocaleString('sv').replace(/[: ]/g,'-');
+$('snap').onclick = () => { if (running) out.toBlob(b => offer(b, `change-tete-${stamp()}.png`), 'image/png'); };
+$('rec').onclick = () => {
+  if (recorder){ recorder.stop(); return; }
+  if (!running) return;
+  const types = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];
+  const mime = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!mime){ $('camErr').textContent = "L'enregistrement vidéo n'est pas pris en charge par ce navigateur."; return; }
+  chunks = []; recorder = new MediaRecorder(out.captureStream(30), {mimeType:mime, videoBitsPerSecond:6e6});
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => { offer(new Blob(chunks,{type:mime}), `change-tete-${stamp()}.${mime.includes('mp4')?'mp4':'webm'}`); recorder=null; $('rec').textContent='● Enregistrer'; setState('En direct','live'); };
+  recorder.start(); $('rec').textContent = '■ Arrêter'; setState('Enregistrement','rec');
+};
+}
+</script>
+</body>
+</html>
